@@ -15,6 +15,29 @@ const NEXT_PUBLIC_SERVER_URL = process.env.VERCEL_PROJECT_PRODUCTION_URL
 const MEDIA_CDN_HOSTNAME =
   process.env.S3_HOSTNAME || process.env.NEXT_PUBLIC_S3_HOSTNAME || ''
 
+/** Görseller artık doğrudan depolamadan geliyor; o adresin hostname'lerine de izin ver */
+const hostnameOf = (value?: string): string => {
+  if (!value) return ''
+  try {
+    return new URL(value).hostname
+  } catch {
+    return ''
+  }
+}
+
+const MEDIA_HOSTNAMES = Array.from(
+  new Set(
+    [
+      MEDIA_CDN_HOSTNAME,
+      hostnameOf(process.env.S3_PUBLIC_URL),
+      hostnameOf(process.env.S3_ENDPOINT),
+      process.env.S3_BUCKET && !process.env.S3_ENDPOINT
+        ? `${process.env.S3_BUCKET}.s3.${process.env.S3_REGION || 'eu-west-2'}.amazonaws.com`
+        : '',
+    ].filter(Boolean),
+  ),
+)
+
 const nextConfig: NextConfig = {
   images: {
     localPatterns: [
@@ -25,7 +48,7 @@ const nextConfig: NextConfig = {
         pathname: '/**',
       },
     ],
-    qualities: [100],
+    qualities: [80],
     remotePatterns: [
       ...[NEXT_PUBLIC_SERVER_URL /* 'https://example.com' */].map((item) => {
         const url = new URL(item)
@@ -35,14 +58,10 @@ const nextConfig: NextConfig = {
           protocol: url.protocol.replace(':', '') as 'http' | 'https',
         }
       }),
-      ...(MEDIA_CDN_HOSTNAME
-        ? [
-            {
-              hostname: MEDIA_CDN_HOSTNAME,
-              protocol: 'https' as const,
-            },
-          ]
-        : []),
+      ...MEDIA_HOSTNAMES.map((hostname) => ({
+        hostname,
+        protocol: 'https' as const,
+      })),
     ],
   },
   webpack: (webpackConfig) => {
